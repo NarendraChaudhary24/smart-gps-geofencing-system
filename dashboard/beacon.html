@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Phone GPS &amp; Fall-SOS Beacon</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+        .beacon-wrap {
+            max-width: 520px;
+            margin: 24px auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .beacon-card {
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .warn-box {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            color: #fcd34d;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            line-height: 1.45;
+        }
+        .status-mono {
+            font-family: var(--mono);
+            font-size: 0.78rem;
+            color: var(--cyan);
+            background: #070b14;
+            border: 1px solid var(--panel-border);
+            padding: 10px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <main class="beacon-wrap">
+        <div class="beacon-card">
+            <div class="brand">
+                <div class="brand-badge">GPS</div>
+                <div>
+                    <h1 style="font-size:1.1rem;">Live Phone GPS &amp; Fall-SOS Beacon</h1>
+                    <p class="subtitle">Streams this phone's location &amp; fall alerts to the dashboard</p>
+                </div>
+            </div>
+
+            <div id="secureCtxWarn" class="warn-box hidden">
+                <strong>Browser Security Note:</strong> Mobile browsers block GPS/Accelerometer access on plain <code>http://&lt;LAN-IP&gt;</code> URLs. Open this page via <strong>HTTPS</strong> (e.g., Cloudflare Tunnel / ngrok) or USB <code>adb reverse tcp:8080 tcp:8080</code> (then open <code>http://localhost:8080/beacon.html</code> on your phone).
+            </div>
+
+            <div class="form-row">
+                <label for="beaconPhone">Your Phone Number</label>
+                <input id="beaconPhone" type="text" placeholder="+919825011223" style="background:#070b14;border:1px solid var(--panel-border);color:#fff;padding:10px;border-radius:8px;font-family:var(--mono);" />
+            </div>
+
+            <button id="btnStartBeacon" class="btn btn-primary full-width" type="button">
+                Start Live GPS + Fall Sensor Tracking
+            </button>
+            <button id="btnTestFallNow" class="btn btn-danger full-width" type="button">
+                Send Emergency SOS (Last Location) Now
+            </button>
+
+            <div id="beaconStatus" class="status-mono">Waiting to start beacon...</div>
+            <a href="/" style="color:var(--cyan);font-size:0.82rem;text-decoration:none;">← Back to Vadodara Dashboard</a>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+            const phoneInput = document.getElementById("beaconPhone");
+            const statusBox = document.getElementById("beaconStatus");
+            const btnStart = document.getElementById("btnStartBeacon");
+            const btnSos = document.getElementById("btnTestFallNow");
+            const warnBox = document.getElementById("secureCtxWarn");
+
+            if (params.get("phone")) {
+                phoneInput.value = params.get("phone");
+            }
+            if (!window.isSecureContext) {
+                warnBox.classList.remove("hidden");
+            }
+
+            let watchId = null;
+            let lastLat = 22.307159;
+            let lastLng = 73.181219;
+            let freeFallStart = null;
+
+            async function sendBeacon(lat, lng, speedKmh, accuracyMeters, fallDetected, dropHeightMeters, impactG) {
+                lastLat = lat;
+                lastLng = lng;
+                const res = await fetch("/api/beacon", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        phoneNumber: phoneInput.value.trim(),
+                        lat,
+                        lng,
+                        speedKmh,
+                        accuracyMeters,
+                        fallDetected,
+                        dropHeightMeters,
+                        impactG
+                    })
+                });
+                const data = await res.json();
+                statusBox.textContent =
+                    `Phone: ${data.activePhone} | Loc: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m) | Fence: ${data.fenceState} | Alerts: ${data.smsSentCount}`;
+            }
+
+            btnStart.addEventListener("click", async () => {
+                if (!phoneInput.value.trim()) {
+                    statusBox.textContent = "Please enter your phone number first.";
+                    return;
+                }
+                if (!navigator.geolocation) {
+                    statusBox.textContent = "Geolocation API is not supported in this browser.";
+                    return;
+                }
+                if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+                    try { await DeviceMotionEvent.requestPermission(); } catch (_) {}
+                }
+
+                if (watchId !== null) {
+                    navigator.geolocation.clearWatch(watchId);
+                }
+                statusBox.textContent = "Requesting GPS permission...";
+                watchId = navigator.geolocation.watchPosition(
+                    (pos) => {
+                        const speedKmh = pos.coords.speed ? pos.coords.speed * 3.6 : 0;
+                        sendBeacon(
+                            pos.coords.latitude,
+                            pos.coords.longitude,
+                            speedKmh,
+                            pos.coords.accuracy || 10,
+                            false,
+                            0,
+                            1.0
+                        );
+                    },
+                    (err) => {
+                        statusBox.textContent = `GPS Error (${err.code}): ${err.message}`;
+                    },
+                    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+                );
+
+                window.addEventListener("devicemotion", (e) => {
+                    const acc = e.accelerationIncludingGravity;
+                    if (!acc || acc.x === null) return;
+                    const g = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z) / 9.80665;
+                    const now = Date.now();
+                    if (g < 0.35 && !freeFallStart) {
+                        freeFallStart = now;
+                    } else if (freeFallStart && g >= 2.8) {
+                        const sec = (now - freeFallStart) / 1000;
+                        freeFallStart = null;
+                        const dropH = 0.5 * 9.80665 * sec * sec;
+                        if (dropH >= 1.2) {
+                            sendBeacon(lastLat, lastLng, 0, 10, true, dropH, g);
+                        }
+                    } else if (freeFallStart && now - freeFallStart > 2500) {
+                        freeFallStart = null;
+                    }
+                });
+            });
+
+            btnSos.addEventListener("click", () => {
+                sendBeacon(lastLat, lastLng, 0, 10, true, 2.4, 4.2);
+            });
+        })();
+    </script>
+</body>
+</html>
