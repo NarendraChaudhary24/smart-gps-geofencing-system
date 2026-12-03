@@ -13,23 +13,27 @@
             <div class="brand-badge">SOS</div>
             <div>
                 <h1>Live Phone Location &amp; Emergency Alert</h1>
-                <p class="subtitle">1. Track Live Location by Phone Number &nbsp;·&nbsp; 2. Send Message to Emergency Contacts</p>
+                <p class="subtitle">1. Track Real Phone GPS or Google Maps Location &nbsp;·&nbsp; 2. Share Live Map to Emergency Contacts</p>
             </div>
         </div>
-        <span id="connectionModeBadge" class="pill pill-neutral">BROWSER MODE</span>
+        <div class="header-nav">
+            <span id="connectionModeBadge" class="pill pill-neutral">CLOUD RELAY READY</span>
+            <a href="sim-tracker.html" class="nav-link-btn">SIM Hardware Tracker →</a>
+        </div>
     </header>
 
     <main class="layout">
-        <!-- FEATURE 1: LIVE LOCATION USING PHONE NUMBER -->
+        <!-- FEATURE 1: LIVE LOCATION USING PHONE NUMBER OR GOOGLE MAPS -->
         <section class="panel panel-map active-mobile-tab" data-tab="location">
             <div class="panel-header">
                 <div>
                     <h2>1. Live Location Using Phone Number</h2>
-                    <span class="hint">Centered on Vadodara · Enter a phone number or use Live GPS</span>
+                    <span class="hint">Connect your actual phone via Mobile Beacon or paste a Google Maps location link</span>
                 </div>
                 <span class="pill pill-safe" id="lblActivePhone">+919825011223</span>
             </div>
 
+            <!-- Phone Number Lookup -->
             <form id="phoneTrackForm" class="phone-track-form">
                 <input id="phoneLookupInput" type="text" placeholder="Enter phone number (e.g. +919825011223)" value="+919825011223" list="registeredPhonesList" />
                 <datalist id="registeredPhonesList">
@@ -38,10 +42,33 @@
                     <option value="+919909977889">Vadodara Phone 3 (Fatehgunj)</option>
                 </datalist>
                 <button class="btn btn-primary" type="submit">Track Phone</button>
-                <button id="btnUseMyGps" class="btn btn-ghost" type="button">Use My Live GPS</button>
+                <button id="btnUseMyGps" class="btn btn-ghost" type="button" title="Reads GPS of THIS device only">Use This Device GPS</button>
             </form>
 
             <div class="registered-chips" id="registeredDevicesChips"></div>
+
+            <!-- Phone-to-Laptop Live GPS Link + QR Card -->
+            <div class="phone-beacon-card">
+                <img id="phoneQrImg" class="qr-thumb" alt="Scan on Phone to Share Live GPS" width="76" height="76" />
+                <div class="beacon-info">
+                    <div class="beacon-head">
+                        <strong id="relayStatusLabel">Waiting for Phone GPS signal...</strong>
+                        <span class="hint">Open this link on your <strong>PHONE</strong> (not laptop) so real Phone GPS streams here live:</span>
+                    </div>
+                    <div class="share-link-row">
+                        <input id="phoneBeaconUrlInput" class="text-input" type="text" readonly />
+                        <button id="btnCopyBeaconUrl" class="btn btn-ghost" type="button">Copy</button>
+                        <a id="btnWhatsappPhoneLink" class="btn btn-primary" target="_blank" rel="noopener" style="text-decoration:none;">Send to Phone</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Google Maps Link / Coordinates Input -->
+            <form id="gmapsLinkForm" class="phone-track-form">
+                <input id="gmapsLinkInput" type="text" placeholder="Or paste Google Maps link (maps.google.com/?q=..., maps.app.goo.gl/...) or 'lat, lng'" />
+                <button class="btn btn-ghost" type="submit">Use Google Maps Location</button>
+            </form>
+
             <div id="phoneTrackNotice" class="phone-notice"></div>
 
             <div class="map-stage">
@@ -49,7 +76,7 @@
                 <canvas id="geofenceMap" class="fallback-canvas hidden" aria-label="Vadodara Map"></canvas>
                 <div class="map-overlay-top">
                     <div class="metric-chip">
-                        <span class="label">LIVE / LAST LOCATION</span>
+                        <span class="label">PHONE / LAST LOCATION</span>
                         <strong id="valCoords">22.307159, 73.181219</strong>
                     </div>
                     <div class="metric-chip">
@@ -60,17 +87,16 @@
             </div>
         </section>
 
-        <!-- FEATURE 2: SEND MESSAGE TO EMERGENCY CONTACTS -->
+        <!-- FEATURE 2: SEND LIVE LOCATION MAP LINK TO EMERGENCY CONTACTS -->
         <aside class="sidebar">
             <section class="panel active-mobile-tab" data-tab="emergency">
                 <div class="panel-header">
                     <div>
                         <h2>2. Send Message to Emergency Contacts</h2>
-                        <span class="hint">Shares the tracked phone's last/live location + Google Maps link</span>
+                        <span class="hint">Shares the tracked phone's live Google Maps &amp; tracker link</span>
                     </div>
                 </div>
 
-                <!-- Emergency Contacts List -->
                 <div class="sub-block">
                     <div class="stream-label">EMERGENCY CONTACT LIST</div>
                     <div id="emergencyContactsList" class="contacts-list"></div>
@@ -81,7 +107,6 @@
                     </form>
                 </div>
 
-                <!-- Message & Send Actions -->
                 <div class="sub-block">
                     <div class="stream-label">LIVE LOCATION MAP LINK (SHAREABLE)</div>
                     <div class="share-link-row">
@@ -97,18 +122,20 @@
                         <button id="btnSimulateFall" class="btn btn-danger full-width" type="button">
                             Auto-Send on Phone Fall / Accident (2.4m Drop)
                         </button>
+                        <button id="btnSimulateLocSms" class="btn btn-ghost full-width" type="button">
+                            Test Hardware SMS "LOC" Reply
+                        </button>
                         <a id="mobileSmsFallback" class="btn btn-ghost full-width hidden" style="text-align:center;text-decoration:none;">
                             Open Phone SMS App to Send
                         </a>
                     </div>
                 </div>
 
-                <!-- Sent Messages Log -->
                 <div class="sub-block">
                     <div class="stream-label">SENT EMERGENCY MESSAGES (<span id="valAlertCount">0</span>)</div>
                     <div id="smsFeed" class="sms-feed">
                         <div class="empty-state">
-                            No messages sent yet. Click <strong>Send Location Message to Emergency Contacts</strong> above.
+                            No messages sent yet. Click <strong>Send Live Map Link to All Emergency Contacts</strong> above or use SMS/WhatsApp next to any contact.
                         </div>
                     </div>
                 </div>
@@ -116,7 +143,6 @@
         </aside>
     </main>
 
-    <!-- Mobile Bottom Tabs -->
     <nav class="mobile-nav" aria-label="Mobile View Tabs">
         <button class="mobile-tab active" data-target="location" type="button">1. Live Location</button>
         <button class="mobile-tab" data-target="emergency" type="button">2. Emergency Msg</button>
@@ -124,6 +150,7 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="geofence.js"></script>
+    <script src="relay.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

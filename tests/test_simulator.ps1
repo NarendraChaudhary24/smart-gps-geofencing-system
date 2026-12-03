@@ -99,14 +99,35 @@ try {
     }
     Write-Host "[PASS] Direct emergency location + Live Map link sent to all emergency contacts"
 
-    # 6. Verify dashboard & beacon.html served 200 OK
-    $html = Invoke-WebRequest -Uri "$BaseUrl/" -UseBasicParsing
-    $beaconHtml = Invoke-WebRequest -Uri "$BaseUrl/beacon.html" -UseBasicParsing
-    if ($html.StatusCode -ne 200 -or $beaconHtml.StatusCode -ne 200) {
-        throw "HTML endpoint check failed"
+    # 6. Verify /api/sms-command ("LOC" request from authorized emergency contact)
+    $locQuery = @{ fromNumber = "+919876543210"; text = "LOC" } | ConvertTo-Json
+    $locRes = Invoke-RestMethod -Uri "$BaseUrl/api/sms-command" -Method Post -ContentType "application/json" -Body $locQuery
+    if ($locRes.alerts[0].eventType -ne "LOC_REPLY" -or $locRes.alerts[0].body -notmatch "https://maps\.google\.com/\?q=") {
+        throw "SMS LOC command reply failed: got $($locRes.alerts[0].eventType)"
     }
-    Write-Host "[PASS] Dashboard and /beacon.html served 200 OK"
-    Write-Host "ALL PHONE-TRACKING & EMERGENCY-MSG TESTS PASSED!"
+    Write-Host "[PASS] SMS 'LOC' query replied with live location & Google Maps link"
+
+    # 7. Verify /api/resolve-maps Google Maps parser endpoint
+    $mapsRes = Invoke-RestMethod -Uri "$BaseUrl/api/resolve-maps?url=https%3A%2F%2Fmaps.google.com%2F%3Fq%3D22.315000%2C73.142500" -Method Get
+    if ([Math]::Abs($mapsRes.lat - 22.315000) -gt 0.0001 -or [Math]::Abs($mapsRes.lng - 73.142500) -gt 0.0001) {
+        throw "Maps resolver failed: got $($mapsRes.lat), $($mapsRes.lng)"
+    }
+    Write-Host "[PASS] Google Maps link resolver returned ($($mapsRes.lat), $($mapsRes.lng))"
+
+    # 8. Verify dashboard, sim-tracker.html, beacon.html & relay.js served 200 OK
+    $html = Invoke-WebRequest -Uri "$BaseUrl/" -UseBasicParsing
+    $simHtml = Invoke-WebRequest -Uri "$BaseUrl/sim-tracker.html" -UseBasicParsing
+    $simJs = Invoke-WebRequest -Uri "$BaseUrl/sim-tracker.js" -UseBasicParsing
+    $beaconHtml = Invoke-WebRequest -Uri "$BaseUrl/beacon.html" -UseBasicParsing
+    $relayJs = Invoke-WebRequest -Uri "$BaseUrl/relay.js" -UseBasicParsing
+    if ($html.StatusCode -ne 200 -or $simHtml.StatusCode -ne 200 -or $simJs.StatusCode -ne 200 -or $beaconHtml.StatusCode -ne 200 -or $relayJs.StatusCode -ne 200) {
+        throw "HTML/JS endpoint check failed"
+    }
+    if ($html.Content -notmatch "sim-tracker\.html" -or $simHtml.Content -notmatch "SIM Hardware Tracker Dashboard") {
+        throw "Navigation link or SIM Tracker dashboard title check failed"
+    }
+    Write-Host "[PASS] Dashboard, /sim-tracker.html, /beacon.html, and JS assets served 200 OK"
+    Write-Host "ALL PHONE-TRACKING, CLOUD-RELAY & GOOGLE-MAPS TESTS PASSED!"
 } finally {
     Stop-Job -Job $job -ErrorAction SilentlyContinue
     Remove-Job -Job $job -Force -ErrorAction SilentlyContinue

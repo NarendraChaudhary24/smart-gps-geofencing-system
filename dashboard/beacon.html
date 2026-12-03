@@ -8,8 +8,8 @@
     <style>
         .beacon-wrap {
             max-width: 520px;
-            margin: 24px auto;
-            padding: 16px;
+            margin: 20px auto;
+            padding: 14px;
             display: flex;
             flex-direction: column;
             gap: 14px;
@@ -22,6 +22,7 @@
             display: flex;
             flex-direction: column;
             gap: 12px;
+            box-shadow: 0 3px 12px rgba(74, 52, 28, 0.06);
         }
         .warn-box {
             background: #fffbeb;
@@ -41,6 +42,24 @@
             padding: 10px;
             border-radius: 8px;
             line-height: 1.45;
+            word-break: break-word;
+        }
+        .field-label {
+            display: block;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+        .field-input {
+            width: 100%;
+            background: var(--surface-soft);
+            border: 1px solid var(--panel-border);
+            color: var(--text);
+            padding: 10px;
+            border-radius: 8px;
+            font-family: var(--mono);
+            font-size: 0.85rem;
         }
     </style>
 </head>
@@ -50,27 +69,27 @@
             <div class="brand">
                 <div class="brand-badge">GPS</div>
                 <div>
-                    <h1 style="font-size:1.1rem;">Live Phone GPS &amp; Fall-SOS Beacon</h1>
-                    <p class="subtitle">Tracks this phone's live location &amp; fall/accident SOS alerts</p>
+                    <h1 style="font-size:1.1rem;">Phone Live GPS &amp; Fall-SOS Beacon</h1>
+                    <p class="subtitle">Open this page on your PHONE to stream real Phone GPS to your laptop</p>
                 </div>
             </div>
 
             <div id="secureCtxWarn" class="warn-box hidden">
-                <strong>Browser Security Note:</strong> Mobile browsers block GPS/Accelerometer access on plain <code>http://&lt;LAN-IP&gt;</code> URLs. Open this page via <strong>HTTPS</strong> (e.g., Vercel deployment) or USB <code>adb reverse tcp:8080 tcp:8080</code> (then open <code>http://localhost:8080/beacon.html</code> on your phone).
+                <strong>HTTPS Required on Phone:</strong> Mobile browsers block GPS on plain <code>http://&lt;LAN-IP&gt;</code>. Open your <strong>Vercel HTTPS URL</strong> on this phone (or use USB <code>adb reverse tcp:8080 tcp:8080</code>).
             </div>
 
-            <div class="form-row">
-                <label for="beaconPhone">Your Phone Number</label>
-                <input id="beaconPhone" type="text" placeholder="+919825011223" style="background:var(--surface-soft);border:1px solid var(--panel-border);color:var(--text);padding:10px;border-radius:8px;font-family:var(--mono);" />
+            <div>
+                <label class="field-label" for="beaconPhone">Phone Number Being Tracked</label>
+                <input id="beaconPhone" class="field-input" type="text" placeholder="+919825011223" />
             </div>
 
-            <div class="form-row">
-                <label for="beaconEmergencyList">Emergency Contact Numbers (comma separated)</label>
-                <input id="beaconEmergencyList" type="text" value="+919876543210,+919825099887,+919909911223" style="background:var(--surface-soft);border:1px solid var(--panel-border);color:var(--text);padding:10px;border-radius:8px;font-family:var(--mono);" />
+            <div>
+                <label class="field-label" for="beaconEmergencyList">Emergency Contact Numbers (comma separated)</label>
+                <input id="beaconEmergencyList" class="field-input" type="text" value="+919876543210,+919825099887,+919909911223" />
             </div>
 
             <button id="btnStartBeacon" class="btn btn-primary full-width" type="button">
-                Start Live GPS + Fall Sensor Tracking
+                Start Live Phone GPS + Fall Sensor
             </button>
             <button id="btnTestFallNow" class="btn btn-danger full-width" type="button">
                 Send Emergency SOS (Last Location) Now
@@ -79,15 +98,15 @@
                 Open Phone SMS App with SOS Location
             </a>
 
-            <div id="beaconStatus" class="status-mono">Waiting to start beacon...</div>
-            <a href="index.html" style="color:var(--cyan);font-size:0.82rem;text-decoration:none;">← Back to Vadodara Dashboard</a>
+            <div id="beaconStatus" class="status-mono">Tap "Start Live Phone GPS" and allow Location permission on your phone.</div>
+            <a href="index.html" style="color:var(--cyan);font-size:0.82rem;text-decoration:none;font-weight:600;">← Open Main Dashboard</a>
         </div>
     </main>
 
     <script src="geofence.js"></script>
+    <script src="relay.js"></script>
     <script>
         (function () {
-            const VADODARA_CENTER = { lat: 22.307159, lng: 73.181219, radiusMeters: 1200, hysteresisMeters: 25 };
             const params = new URLSearchParams(window.location.search);
             const phoneInput = document.getElementById("beaconPhone");
             const contactsInput = document.getElementById("beaconEmergencyList");
@@ -105,37 +124,57 @@
             }
 
             let watchId = null;
-            let lastLat = VADODARA_CENTER.lat;
-            let lastLng = VADODARA_CENTER.lng;
-            let fenceState = "INSIDE";
+            let lastLat = null;
+            let lastLng = null;
             let freeFallStart = null;
+            let motionBound = false;
 
             function buildSmsUri(lat, lng, dropH, impactG) {
                 const contacts = contactsInput.value.split(",").map((s) => s.trim()).filter(Boolean);
-                const recipient = contacts.join(",");
                 const body =
-                    `[SOS ACCIDENT ALERT] Phone: ${phoneInput.value.trim() || "Unknown"} | ` +
+                    `[SOS EMERGENCY] Phone: ${window.PhoneRelay.normalizePhone(phoneInput.value) || "Unknown"} | ` +
                     `Fall: ${dropH.toFixed(1)}m (${impactG.toFixed(1)}G) | ` +
-                    `Last Location: https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
-                return `sms:${recipient}?body=${encodeURIComponent(body)}`;
+                    `Live Location: https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+                return `sms:${contacts.join(",")}?body=${encodeURIComponent(body)}`;
             }
 
             async function sendBeacon(lat, lng, speedKmh, accuracyMeters, fallDetected, dropHeightMeters, impactG) {
                 lastLat = lat;
                 lastLng = lng;
+                const normPhone = window.PhoneRelay.normalizePhone(phoneInput.value);
+                if (!normPhone) {
+                    statusBox.textContent = "Enter your phone number above first.";
+                    return;
+                }
 
                 if (fallDetected) {
                     smsLaunchLink.href = buildSmsUri(lat, lng, dropHeightMeters, impactG);
                     smsLaunchLink.classList.remove("hidden");
                 }
 
-                // Try simulator backend first; fall back cleanly on static hosts like Vercel
+                let cloudOk = false;
                 try {
-                    const res = await fetch("/api/beacon", {
+                    await window.PhoneRelay.publishPhoneLocation(normPhone, {
+                        lat,
+                        lng,
+                        speedKmh,
+                        accuracyMeters,
+                        trackingSource: "PHONE_GPS_LIVE",
+                        fallDetected,
+                        dropHeightMeters,
+                        impactG
+                    });
+                    cloudOk = true;
+                } catch (_) {
+                    cloudOk = false;
+                }
+
+                try {
+                    await fetch("/api/beacon", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
-                            phoneNumber: phoneInput.value.trim(),
+                            phoneNumber: normPhone,
                             lat,
                             lng,
                             speedKmh,
@@ -145,30 +184,24 @@
                             impactG
                         })
                     });
-                    if (res.ok) {
-                        const data = await res.json();
-                        statusBox.textContent =
-                            `[LIVE SERVER] Phone: ${data.activePhone} | Loc: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m) | Fence: ${data.fenceState} | Alerts: ${data.smsSentCount}`;
-                        return;
-                    }
-                } catch (_) {
-                    // Static hosting fallback below
-                }
+                } catch (_) {}
 
-                const evalRes = window.GeofenceCore.evaluateCircleFence({ lat, lng }, VADODARA_CENTER, fenceState);
-                fenceState = evalRes.state;
                 statusBox.textContent =
-                    `[BROWSER MODE] Phone: ${phoneInput.value.trim() || "Unset"} | Loc: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m) | Vadodara Dist: ${evalRes.distanceMeters.toFixed(1)}m (${fenceState})` +
-                    (fallDetected ? ` | SOS READY — tap "Open Phone SMS App" above to text ${contactsInput.value}` : "");
+                    `LIVE STREAMING (${cloudOk ? "Cloud Relay + Map Synced" : "Local Only"})\n` +
+                    `Phone: ${normPhone}\n` +
+                    `Phone GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m)\n` +
+                    `Updated: ${new Date().toLocaleTimeString()}` +
+                    (fallDetected ? "\n[SOS SENT] Tap 'Open Phone SMS App' above." : "");
             }
 
             btnStart.addEventListener("click", async () => {
-                if (!phoneInput.value.trim()) {
-                    statusBox.textContent = "Please enter your phone number first.";
+                const normPhone = window.PhoneRelay.normalizePhone(phoneInput.value);
+                if (!normPhone || normPhone.length < 10) {
+                    statusBox.textContent = "Please enter a valid 10-digit phone number first.";
                     return;
                 }
                 if (!navigator.geolocation) {
-                    statusBox.textContent = "Geolocation API is not supported in this browser.";
+                    statusBox.textContent = "Geolocation API is not supported on this phone browser.";
                     return;
                 }
                 if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
@@ -178,7 +211,7 @@
                 if (watchId !== null) {
                     navigator.geolocation.clearWatch(watchId);
                 }
-                statusBox.textContent = "Requesting GPS permission...";
+                statusBox.textContent = "Requesting Phone GPS permission...";
                 watchId = navigator.geolocation.watchPosition(
                     (pos) => {
                         const speedKmh = pos.coords.speed ? pos.coords.speed * 3.6 : 0;
@@ -193,32 +226,39 @@
                         );
                     },
                     (err) => {
-                        statusBox.textContent = `GPS Error (${err.code}): ${err.message}`;
+                        statusBox.textContent = `Phone GPS Error (${err.code}): ${err.message}`;
                     },
-                    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 15000 }
                 );
 
-                window.addEventListener("devicemotion", (e) => {
-                    const acc = e.accelerationIncludingGravity;
-                    if (!acc || acc.x === null) return;
-                    const g = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z) / 9.80665;
-                    const now = Date.now();
-                    if (g < 0.35 && !freeFallStart) {
-                        freeFallStart = now;
-                    } else if (freeFallStart && g >= 2.8) {
-                        const sec = (now - freeFallStart) / 1000;
-                        freeFallStart = null;
-                        const dropH = 0.5 * 9.80665 * sec * sec;
-                        if (dropH >= 1.2) {
-                            sendBeacon(lastLat, lastLng, 0, 10, true, dropH, g);
+                if (!motionBound) {
+                    motionBound = true;
+                    window.addEventListener("devicemotion", (e) => {
+                        const acc = e.accelerationIncludingGravity;
+                        if (!acc || acc.x === null || lastLat === null) return;
+                        const g = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z) / 9.80665;
+                        const now = Date.now();
+                        if (g < 0.35 && !freeFallStart) {
+                            freeFallStart = now;
+                        } else if (freeFallStart && g >= 2.8) {
+                            const sec = (now - freeFallStart) / 1000;
+                            freeFallStart = null;
+                            const dropH = 0.5 * 9.80665 * sec * sec;
+                            if (dropH >= 1.2) {
+                                sendBeacon(lastLat, lastLng, 0, 10, true, dropH, g);
+                            }
+                        } else if (freeFallStart && now - freeFallStart > 2500) {
+                            freeFallStart = null;
                         }
-                    } else if (freeFallStart && now - freeFallStart > 2500) {
-                        freeFallStart = null;
-                    }
-                });
+                    });
+                }
             });
 
             btnSos.addEventListener("click", () => {
+                if (lastLat === null || lastLng === null) {
+                    statusBox.textContent = "Start Live Phone GPS first so your phone's real coordinates are captured.";
+                    return;
+                }
                 sendBeacon(lastLat, lastLng, 0, 10, true, 2.4, 4.2);
             });
         })();

@@ -9,6 +9,13 @@
         phoneTrackNotice: document.getElementById("phoneTrackNotice"),
         registeredDevicesChips: document.getElementById("registeredDevicesChips"),
         btnUseMyGps: document.getElementById("btnUseMyGps"),
+        phoneQrImg: document.getElementById("phoneQrImg"),
+        relayStatusLabel: document.getElementById("relayStatusLabel"),
+        phoneBeaconUrlInput: document.getElementById("phoneBeaconUrlInput"),
+        btnCopyBeaconUrl: document.getElementById("btnCopyBeaconUrl"),
+        btnWhatsappPhoneLink: document.getElementById("btnWhatsappPhoneLink"),
+        gmapsLinkForm: document.getElementById("gmapsLinkForm"),
+        gmapsLinkInput: document.getElementById("gmapsLinkInput"),
         coords: document.getElementById("valCoords"),
         source: document.getElementById("valSource"),
         leafletHost: document.getElementById("leafletMap"),
@@ -22,6 +29,7 @@
         emergencyNoteInput: document.getElementById("emergencyNoteInput"),
         btnSendEmergencyMsg: document.getElementById("btnSendEmergencyMsg"),
         btnSimulateFall: document.getElementById("btnSimulateFall"),
+        btnSimulateLocSms: document.getElementById("btnSimulateLocSms"),
         mobileSmsFallback: document.getElementById("mobileSmsFallback"),
         valAlertCount: document.getElementById("valAlertCount"),
         smsFeed: document.getElementById("smsFeed")
@@ -29,6 +37,8 @@
 
     let useBackendApi = false;
     let gpsWatchId = null;
+    let unsubscribeRelay = null;
+    let subscribedPhone = null;
     let currentTelemetry = null;
     let leafletMap = null;
     let leafletMarker = null;
@@ -55,16 +65,17 @@
     };
 
     function normalizePhone(phone) {
-        const clean = String(phone || "").replace(/[\s\-\(\)]/g, "");
-        if (/^0([6-9]\d{9})$/.test(clean)) return "+91" + clean.slice(1);
-        if (/^91([6-9]\d{9})$/.test(clean)) return "+" + clean;
-        if (/^([6-9]\d{9})$/.test(clean)) return "+91" + clean;
-        if (/^\d{10,15}$/.test(clean)) return "+" + clean;
-        return clean;
+        return window.PhoneRelay.normalizePhone(phone);
     }
 
     function buildGoogleMapsUrl(lat, lng) {
         return `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+    }
+
+    function buildBeaconFullUrl(phone) {
+        const base = window.location.href.split("?")[0].replace(/index\.html$/i, "");
+        const prefix = base.endsWith("/") ? base : base.replace(/[^/]+$/, "");
+        return `${prefix}beacon.html?phone=${encodeURIComponent(phone)}`;
     }
 
     function buildLiveMapShareUrl(data) {
@@ -92,6 +103,35 @@
     function showNotice(htmlMsg, isError = false) {
         els.phoneTrackNotice.innerHTML = htmlMsg;
         els.phoneTrackNotice.classList.toggle("error", isError);
+    }
+
+    function ensureRelaySubscription(phone) {
+        const norm = normalizePhone(phone);
+        if (!norm || subscribedPhone === norm) return;
+        subscribedPhone = norm;
+        if (unsubscribeRelay) unsubscribeRelay();
+
+        els.relayStatusLabel.textContent = `Listening for Phone GPS (${norm})...`;
+        unsubscribeRelay = window.PhoneRelay.subscribePhoneLocation(
+            norm,
+            (payload) => {
+                // Received real coordinates from the phone's Mobile Beacon or Google Maps update!
+                els.relayStatusLabel.textContent = `LIVE PHONE SYNCED (${payload.trackingSource} · ±${Math.round(payload.accuracyMeters || 10)}m)`;
+                apiTrackPhone(norm, payload.lat, payload.lng, {
+                    trackingSource: payload.trackingSource || "PHONE_GPS_LIVE",
+                    accuracyMeters: payload.accuracyMeters || 10,
+                    skipRelayPublish: true
+                });
+                if (payload.fallDetected) {
+                    apiSendEmergencyMsg(`Phone Fall/Accident detected (${(payload.dropHeightMeters || 2.0).toFixed(1)}m)`);
+                }
+            },
+            (status) => {
+                if (status === "connected" && currentTelemetry?.trackingSource === "SIMULATED") {
+                    els.relayStatusLabel.textContent = `Cloud Relay Ready — open link on your PHONE (${norm})`;
+                }
+            }
+        );
     }
 
     async function apiCall(path, method, payload) {
@@ -124,7 +164,18 @@
             return;
         }
 
+        ensureRelaySubscription(phone);
+
         const hasCoords = customLat !== undefined && customLng !== undefined;
+        if (hasCoords && !opts.skipRelayPublish) {
+            window.PhoneRelay.publishPhoneLocation(phone, {
+                lat: customLat,
+                lng: customLng,
+                accuracyMeters: opts.accuracyMeters || 10,
+                trackingSource: opts.trackingSource || "LIVE_DEVICE_GPS"
+            }).catch(() => {});
+        }
+
         const payload = { phoneNumber: phone };
         if (hasCoords) {
             payload.lat = customLat;
@@ -248,6 +299,28 @@
         await apiSendEmergencyMsg("Phone fall/accident detected (2.4m drop)");
     }
 
+    async function apiSimulateLocQuery() {
+        const firstContact = currentTelemetry?.emergencyContacts?.[0]?.phone || "+919876543210";
+        const remote = await apiCall("/api/sms-command", "POST", { fromNumber: firstContact, text: "LOC" });
+        if (remote) {
+            renderTelemetry(remote);
+            return;
+        }
+        const gmapUrl = buildGoogleMapsUrl(localState.lat, localState.lng);
+        localState.smsCounter += 1;
+        localState.alerts.unshift({
+            id: localState.smsCounter,
+            timestamp: new Date().toTimeString().slice(0, 8),
+            eventType: "LOC_REPLY",
+            recipient: firstContact,
+            recipientName: "Authorized Query",
+            lat: Number(localState.lat.toFixed(6)),
+            lng: Number(localState.lng.toFixed(6)),
+            body: `[LIVE TRACKER REPLY]\nDevice: ${localState.deviceId} (${localState.activePhone})\nPos: ${localState.lat.toFixed(6)}, ${localState.lng.toFixed(6)}\nMap: ${gmapUrl}`
+        });
+        renderTelemetry(buildLocalTelemetry());
+    }
+
     function initMap() {
         if (typeof window.L !== "undefined") {
             try {
@@ -303,12 +376,12 @@
         } else {
             leafletMarker.setLatLng(pos);
         }
-        leafletMarker.bindTooltip(`${data.activePhone}`, { direction: "top" });
+        leafletMarker.bindTooltip(`${data.activePhone} (${data.trackingSource || "SIM"})`, { direction: "top" });
     }
 
     function renderTelemetry(data) {
         currentTelemetry = data;
-        els.modeBadge.textContent = useBackendApi ? "SIMULATOR SERVER" : "BROWSER MODE";
+        els.modeBadge.textContent = useBackendApi ? "SIMULATOR + CLOUD" : "CLOUD RELAY READY";
         els.lblActivePhone.textContent = data.activePhone;
         if (document.activeElement !== els.phoneLookupInput) {
             els.phoneLookupInput.value = data.activePhone;
@@ -317,16 +390,27 @@
         els.source.textContent = data.trackingSource || "SIMULATED";
         els.valAlertCount.textContent = String(data.smsSentCount || (data.alerts || []).length);
 
+        const beaconFullUrl = buildBeaconFullUrl(data.activePhone);
+        if (els.phoneBeaconUrlInput.value !== beaconFullUrl) {
+            els.phoneBeaconUrlInput.value = beaconFullUrl;
+            els.phoneQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(beaconFullUrl)}`;
+            const phoneDigits = data.activePhone.replace(/[^\d]/g, "");
+            els.btnWhatsappPhoneLink.href = `https://wa.me/${phoneDigits}?text=${encodeURIComponent("Open this link on the phone to share live Phone GPS:\n" + beaconFullUrl)}`;
+        }
+
         const shareUrl = buildLiveMapShareUrl(data);
         els.liveMapShareInput.value = shareUrl;
         const noteText = els.emergencyNoteInput.value.trim() || "Emergency live location";
         const shareBody = buildEmergencyShareText(data, noteText);
 
-        const beaconUrl = `beacon.html?phone=${encodeURIComponent(data.activePhone)}`;
-        if (data.trackingSource === "LIVE_DEVICE_GPS" || data.trackingSource === "MOBILE_BEACON") {
-            showNotice(`Live tracking <strong>${data.activePhone}</strong> (±${Math.round(data.accuracyMeters || 10)}m). <a href="${beaconUrl}" target="_blank" rel="noopener">Open Mobile Beacon</a>`);
+        if (data.trackingSource === "PHONE_GPS_LIVE") {
+            showNotice(`Receiving live <strong>Phone GPS</strong> for <strong>${data.activePhone}</strong> (±${Math.round(data.accuracyMeters || 10)}m).`);
+        } else if (data.trackingSource === "GOOGLE_MAPS_LINK") {
+            showNotice(`Tracking <strong>${data.activePhone}</strong> from pasted <strong>Google Maps location</strong>.`);
+        } else if (data.trackingSource === "LIVE_DEVICE_GPS") {
+            showNotice(`Reading <strong>this device's browser GPS</strong> for <strong>${data.activePhone}</strong>. To track your separate phone, scan the QR or send the Mobile Beacon link to your phone!`);
         } else {
-            showNotice(`Tracking <strong>${data.activePhone}</strong> (simulated). Click <strong>Use My Live GPS</strong> or open <a href="${beaconUrl}" target="_blank" rel="noopener">Mobile Beacon</a> on your phone.`);
+            showNotice(`<strong>${data.activePhone}</strong> is in simulated mode. To track your real phone, open the <strong>Mobile Beacon link</strong> above on your phone or paste a <strong>Google Maps link</strong>.`);
         }
 
         els.registeredDevicesChips.innerHTML = (data.devices || [])
@@ -384,7 +468,7 @@
         if (gpsWatchId !== null && navigator.geolocation) {
             navigator.geolocation.clearWatch(gpsWatchId);
             gpsWatchId = null;
-            els.btnUseMyGps.textContent = "Use My Live GPS";
+            els.btnUseMyGps.textContent = "Use This Device GPS";
         }
     }
 
@@ -392,6 +476,25 @@
         e.preventDefault();
         stopLiveGps();
         apiTrackPhone(els.phoneLookupInput.value);
+    });
+
+    els.gmapsLinkForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        stopLiveGps();
+        const raw = els.gmapsLinkInput.value.trim();
+        if (!raw) return;
+        try {
+            showNotice("Reading Google Maps coordinates...");
+            const parsed = await window.PhoneRelay.parseGoogleMapsLocation(raw);
+            const phone = els.phoneLookupInput.value || currentTelemetry?.activePhone || "+919825011223";
+            await apiTrackPhone(phone, parsed.lat, parsed.lng, {
+                trackingSource: "GOOGLE_MAPS_LINK",
+                accuracyMeters: 5
+            });
+            els.gmapsLinkInput.value = "";
+        } catch (err) {
+            showNotice(err.message, true);
+        }
     });
 
     els.btnUseMyGps.addEventListener("click", () => {
@@ -407,7 +510,7 @@
             showNotice("GPS requires HTTPS (like Vercel) or <code>http://localhost:8080</code>.", true);
             return;
         }
-        els.btnUseMyGps.textContent = "Stop Live GPS";
+        els.btnUseMyGps.textContent = "Stop Device GPS";
         gpsWatchId = navigator.geolocation.watchPosition(
             (pos) => {
                 const phone = els.phoneLookupInput.value || currentTelemetry?.activePhone || "+919825011223";
@@ -422,6 +525,14 @@
             },
             { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
         );
+    });
+
+    els.btnCopyBeaconUrl.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(els.phoneBeaconUrlInput.value);
+            els.btnCopyBeaconUrl.textContent = "Copied!";
+            setTimeout(() => { els.btnCopyBeaconUrl.textContent = "Copy"; }, 1500);
+        } catch (_) {}
     });
 
     els.btnCopyMapLink.addEventListener("click", async () => {
@@ -453,6 +564,7 @@
     });
 
     els.btnSimulateFall.addEventListener("click", apiSimulateFall);
+    els.btnSimulateLocSms.addEventListener("click", apiSimulateLocQuery);
 
     document.querySelectorAll(".mobile-tab").forEach((tab) => {
         tab.addEventListener("click", () => {
@@ -482,6 +594,7 @@
                     useBackendApi = true;
                     const data = await res.json();
                     renderTelemetry(data);
+                    ensureRelaySubscription(qPhone || data.activePhone);
                     if (qPhone && !Number.isNaN(qLat) && !Number.isNaN(qLng)) {
                         await apiTrackPhone(qPhone, qLat, qLng, { trackingSource: "SHARED_MAP_LINK" });
                     }
@@ -491,7 +604,7 @@
                             const r = await fetch("/api/telemetry");
                             if (r.ok) renderTelemetry(await r.json());
                         } catch (_) {}
-                    }, 2500);
+                    }, 3000);
                     return;
                 }
             } catch (_) {
@@ -503,6 +616,7 @@
             await apiTrackPhone(qPhone, qLat, qLng, { trackingSource: "SHARED_MAP_LINK" });
         } else {
             renderTelemetry(buildLocalTelemetry());
+            ensureRelaySubscription(localState.activePhone);
         }
     }
 

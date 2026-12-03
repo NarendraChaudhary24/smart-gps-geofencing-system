@@ -460,6 +460,60 @@ try {
             continue
         }
 
+        if ($path -eq "/api/resolve-maps" -and $req.HttpMethod -eq "GET") {
+            $rawUrl = $req.QueryString["url"]
+            if (-not $rawUrl) {
+                Send-JsonResponse -Response $res -StatusCode 400 -Obj @{ error = "Missing url parameter" }
+                continue
+            }
+            $uri = $null
+            if (-not [Uri]::TryCreate($rawUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne "https") {
+                Send-JsonResponse -Response $res -StatusCode 400 -Obj @{ error = "Valid https Google Maps URL required" }
+                continue
+            }
+            $allowed = @("maps.app.goo.gl", "goo.gl", "www.google.com", "google.com", "maps.google.com")
+            if ($allowed -notcontains $uri.Host.ToLowerInvariant()) {
+                Send-JsonResponse -Response $res -StatusCode 400 -Obj @{ error = "Only official Google Maps URLs are allowed" }
+                continue
+            }
+            try {
+                $cur = $uri.AbsoluteUri
+                $foundLat = $null
+                $foundLng = $null
+                for ($hop = 0; $hop -lt 5; $hop++) {
+                    if ($cur -match '!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)' -or
+                        $cur -match '[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)(?:%2C|,)\s*(-?\d+(?:\.\d+)?)' -or
+                        $cur -match '@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)') {
+                        $foundLat = [double]$Matches[1]
+                        $foundLng = [double]$Matches[2]
+                        break
+                    }
+                    $webReq = [System.Net.HttpWebRequest]::Create($cur)
+                    $webReq.AllowAutoRedirect = $false
+                    $webReq.Timeout = 6000
+                    $webRes = $webReq.GetResponse()
+                    $loc = $webRes.Headers["Location"]
+                    $webRes.Close()
+                    if ($loc) {
+                        $nextUri = New-Object System.Uri($uri, $loc)
+                        if ($allowed -notcontains $nextUri.Host.ToLowerInvariant()) { break }
+                        $cur = $nextUri.AbsoluteUri
+                        $uri = $nextUri
+                    } else {
+                        break
+                    }
+                }
+                if ($null -ne $foundLat -and $null -ne $foundLng) {
+                    Send-JsonResponse -Response $res -StatusCode 200 -Obj @{ lat = $foundLat; lng = $foundLng; resolvedUrl = $cur }
+                } else {
+                    Send-JsonResponse -Response $res -StatusCode 422 -Obj @{ error = "No coordinates found in Google Maps URL"; resolvedUrl = $cur }
+                }
+            } catch {
+                Send-JsonResponse -Response $res -StatusCode 502 -Obj @{ error = "Failed to resolve short Maps URL" }
+            }
+            continue
+        }
+
         if ($path -eq "/api/track-phone" -and $req.HttpMethod -eq "POST") {
             $body = Read-JsonBody -Request $req
             $phone = Normalize-PhoneNumber -Phone ([string]$body.phoneNumber)
@@ -617,6 +671,44 @@ try {
                 $msgBody = "[EMERGENCY LIVE LOCATION]`nPhone: $($script:State.activePhone)`nNote: $customNote`nCoords: $latR, $lngR`nGoogle Maps: $gmapUrl`nLive Map: $liveUrl"
                 Dispatch-SmsAlert -EventType "EMERGENCY_MSG" -Recipient $c.phone -RecipientName $c.name -Body $msgBody
             }
+            Send-JsonResponse -Response $res -StatusCode 200 -Obj (Get-TelemetryPayload)
+            continue
+        }
+
+        if ($path -eq "/api/sms-command" -and $req.HttpMethod -eq "POST") {
+            $body = Read-JsonBody -Request $req
+            $fromNum = Normalize-PhoneNumber -Phone ([string]$body.fromNumber)
+            $smsText = ([string]$body.text).Trim()
+            if (-not $fromNum -or -not $smsText) {
+                Send-JsonResponse -Response $res -StatusCode 400 -Obj @{ error = "fromNumber and text are required" }
+                continue
+            }
+
+            Add-AtLog "RX" "+CMT: `"$fromNum`",`"`",`"$(Get-Date -Format 'yy/MM/dd,HH:mm:ss')`""
+            Add-AtLog "RX" $smsText
+
+            $authorized = $false
+            $senderName = "Authorized Contact"
+            foreach ($c in $script:EmergencyContacts) {
+                if ($c.phone -eq $fromNum) {
+                    $authorized = $true
+                    $senderName = $c.name
+                    break
+                }
+            }
+            if (-not $authorized) {
+                Add-AtLog "SYS" "Ignored unauthorized SMS query from $fromNum"
+                Send-JsonResponse -Response $res -StatusCode 403 -Obj @{ error = "Sender $fromNum is not in authorized Emergency Contacts" }
+                continue
+            }
+
+            if ($smsText -match '(?i)\b(LOC|TRACK|WHERE)\b') {
+                $latR = [Math]::Round($script:State.lat, 6)
+                $lngR = [Math]::Round($script:State.lng, 6)
+                $replyBody = "[LIVE TRACKER REPLY]`nDevice: $($script:State.deviceId) ($($script:State.activePhone))`nPos: $latR, $lngR`nSpeed: $([Math]::Round($script:State.speedKmh,1)) km/h`nMap: https://maps.google.com/?q=$latR,$lngR"
+                Dispatch-SmsAlert -EventType "LOC_REPLY" -Recipient $fromNum -RecipientName $senderName -Body $replyBody
+            }
+
             Send-JsonResponse -Response $res -StatusCode 200 -Obj (Get-TelemetryPayload)
             continue
         }

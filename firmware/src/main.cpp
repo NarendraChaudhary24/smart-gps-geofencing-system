@@ -2,6 +2,8 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ArduinoJson.h>
+#include <ctype.h>
+#include <string.h>
 
 #include "geofence_math.h"
 #include "gsm_sms.h"
@@ -20,7 +22,13 @@ constexpr char DEVICE_PHONE[] = "+919825011223";
 constexpr char PRIMARY_ALERT_PHONE[] = "+919876543210";
 constexpr unsigned long ALERT_COOLDOWN_MS = 15000;
 
-// Emergency Contact Number List for Accident / Fall SOS Broadcast
+// Cellular GPRS / 4G Live Map Sync (set enabled=true and your SIM APN + cloud relay URL)
+constexpr bool CELLULAR_LIVE_SYNC_ENABLED = false;
+constexpr char CELLULAR_APN[] = "airtelgprs.com"; // e.g. airtelgprs.com / www / jionet
+constexpr char CLOUD_BEACON_URL[] = "https://ntfy.sh/your-device-topic";
+constexpr unsigned long CELLULAR_SYNC_INTERVAL_MS = 30000;
+
+// Authorized Emergency & Query Contact Numbers
 constexpr const char* EMERGENCY_CONTACTS[] = {
     "+919876543210",
     "+919825099887",
@@ -57,6 +65,7 @@ geofence::GpsFix latestFix = {true, 22.307159, 73.181219, 0.0, 0.0, 9, ""};
 geofence::FenceState currentFenceState = geofence::FenceState::INSIDE;
 double currentDistanceM = 0.0;
 unsigned long lastAlertSentMs = 0;
+unsigned long lastCellularSyncMs = 0;
 
 // Emergency SOS sequential broadcast state
 bool sosBroadcastActive = false;
@@ -65,6 +74,66 @@ safety::AccidentEvent lastAccidentEvt{false, 0.0, 0.0, 0};
 
 char nmeaLine[128];
 size_t nmeaIdx = 0;
+
+bool containsIgnoreCase(const char* haystack, const char* needle) {
+    if (!haystack || !needle || needle[0] == '\0') return false;
+    const size_t nLen = strlen(needle);
+    for (const char* p = haystack; *p != '\0'; ++p) {
+        size_t i = 0;
+        while (i < nLen && p[i] != '\0' &&
+               tolower(static_cast<unsigned char>(p[i])) ==
+                   tolower(static_cast<unsigned char>(needle[i]))) {
+            ++i;
+        }
+        if (i == nLen) return true;
+    }
+    return false;
+}
+
+bool isAuthorizedSender(const char* sender) {
+    if (!sender || strlen(sender) < 10) return false;
+    const size_t sLen = strlen(sender);
+    const char* senderTail = sender + (sLen - 10);
+    for (size_t i = 0; i < EMERGENCY_CONTACT_COUNT; ++i) {
+        const char* c = EMERGENCY_CONTACTS[i];
+        const size_t cLen = strlen(c);
+        if (cLen >= 10 && strcmp(senderTail, c + (cLen - 10)) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void handleIncomingSmsCommand(const char* senderNumber, const char* body) {
+    if (!isAuthorizedSender(senderNumber)) {
+        Serial.printf("[SMS] Ignored unauthorized query from %s\n", senderNumber);
+        return;
+    }
+
+    if (containsIgnoreCase(body, "LOC") ||
+        containsIgnoreCase(body, "TRACK") ||
+        containsIgnoreCase(body, "WHERE")) {
+        char reply[220];
+        snprintf(
+            reply,
+            sizeof(reply),
+            "[LIVE TRACKER REPLY]\n"
+            "Device: %s (%s)\n"
+            "Pos: %.6f, %.6f\n"
+            "Speed: %.1f km/h\n"
+            "Map: https://maps.google.com/?q=%.6f,%.6f",
+            DEVICE_ID,
+            DEVICE_PHONE,
+            latestFix.lat,
+            latestFix.lng,
+            latestFix.speedKmh,
+            latestFix.lat,
+            latestFix.lng
+        );
+        smsGateway.queueCustomSms(senderNumber, reply);
+        Serial.printf("[SMS] Replying with live GPS to %s\n", senderNumber);
+    }
+}
 
 const char* fenceStateLabel(geofence::FenceState state) {
     switch (state) {
@@ -114,17 +183,10 @@ void processSosBroadcastQueue() {
         latestFix.lng
     );
 
-    gsmSerial.println("AT+CMGF=1");
-    delay(60);
-    gsmSerial.print("AT+CMGS=\"");
-    gsmSerial.print(contact);
-    gsmSerial.println("\"");
-    delay(100);
-    gsmSerial.print(smsText);
-    gsmSerial.write(0x1A);
-
-    Serial.printf("[SOS] Dispatched last-location SMS to %s\n", contact);
-    sosNextContactIdx++;
+    if (smsGateway.queueCustomSms(contact, smsText)) {
+        Serial.printf("[SOS] Queued last-location SMS to %s\n", contact);
+        sosNextContactIdx++;
+    }
 }
 
 void handleTelemetryGet() {
@@ -231,12 +293,36 @@ void processNmeaByte(char c) {
     }
 }
 
+void maybeSyncCellularTelemetry() {
+    if (!CELLULAR_LIVE_SYNC_ENABLED || !latestFix.valid || smsGateway.isBusy()) {
+        return;
+    }
+    const unsigned long now = millis();
+    if (now - lastCellularSyncMs < CELLULAR_SYNC_INTERVAL_MS) {
+        return;
+    }
+    lastCellularSyncMs = now;
+
+    char jsonBody[180];
+    snprintf(
+        jsonBody,
+        sizeof(jsonBody),
+        "{\"phoneNumber\":\"%s\",\"lat\":%.6f,\"lng\":%.6f,\"speedKmh\":%.1f,\"trackingSource\":\"HARDWARE_SIM\"}",
+        DEVICE_PHONE,
+        latestFix.lat,
+        latestFix.lng,
+        latestFix.speedKmh
+    );
+    smsGateway.pushCellularHttpJson(CELLULAR_APN, CLOUD_BEACON_URL, jsonBody);
+}
+
 void setup() {
     Serial.begin(115200);
     pinMode(ALERT_LED_PIN, OUTPUT);
     digitalWrite(ALERT_LED_PIN, LOW);
 
     gpsSerial.begin(9600, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+    smsGateway.onIncomingSms(handleIncomingSmsCommand);
     smsGateway.begin(9600, GSM_RX_PIN, GSM_TX_PIN);
 
     WiFi.softAP(WIFI_SSID, WIFI_PASS);
@@ -254,5 +340,6 @@ void loop() {
     }
     smsGateway.poll();
     processSosBroadcastQueue();
+    maybeSyncCellularTelemetry();
     httpServer.handleClient();
 }
