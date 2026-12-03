@@ -606,6 +606,21 @@ try {
             continue
         }
 
+        if ($path -eq "/api/send-emergency-msg" -and $req.HttpMethod -eq "POST") {
+            $body = Read-JsonBody -Request $req
+            $customNote = if ($body.message) { [string]$body.message } else { "Emergency location share" }
+            $latR = [Math]::Round($script:State.lat, 6)
+            $lngR = [Math]::Round($script:State.lng, 6)
+            $gmapUrl = "https://maps.google.com/?q=$latR,$lngR"
+            $liveUrl = if ($body.liveMapUrl) { [string]$body.liveMapUrl } else { $gmapUrl }
+            foreach ($c in $script:EmergencyContacts) {
+                $msgBody = "[EMERGENCY LIVE LOCATION]`nPhone: $($script:State.activePhone)`nNote: $customNote`nCoords: $latR, $lngR`nGoogle Maps: $gmapUrl`nLive Map: $liveUrl"
+                Dispatch-SmsAlert -EventType "EMERGENCY_MSG" -Recipient $c.phone -RecipientName $c.name -Body $msgBody
+            }
+            Send-JsonResponse -Response $res -StatusCode 200 -Obj (Get-TelemetryPayload)
+            continue
+        }
+
         if ($path -eq "/api/emergency-contacts" -and $req.HttpMethod -eq "POST") {
             $body = Read-JsonBody -Request $req
             if ($body.action -eq "add" -and $body.phone) {

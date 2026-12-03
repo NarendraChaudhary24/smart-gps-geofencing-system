@@ -91,14 +91,22 @@ try {
     }
     Write-Host "[PASS] Mobile beacon fall SOS dispatched last location (22.285500, 73.195000) to 3 emergency contacts"
 
-    # 5. Verify dashboard & beacon.html served 200 OK
+    # 5. Direct manual emergency message broadcast with live map link
+    $msgBody = @{ message = "Need urgent help in Vadodara"; liveMapUrl = "https://example.vercel.app/?phone=%2B919988776655&lat=22.285500&lng=73.195000" } | ConvertTo-Json
+    $msgRes = Invoke-RestMethod -Uri "$BaseUrl/api/send-emergency-msg" -Method Post -ContentType "application/json" -Body $msgBody
+    if ($msgRes.alerts[0].eventType -ne "EMERGENCY_MSG" -or $msgRes.alerts[0].body -notmatch "Live Map:") {
+        throw "Expected EMERGENCY_MSG alert with Live Map link, got $($msgRes.alerts[0].eventType)"
+    }
+    Write-Host "[PASS] Direct emergency location + Live Map link sent to all emergency contacts"
+
+    # 6. Verify dashboard & beacon.html served 200 OK
     $html = Invoke-WebRequest -Uri "$BaseUrl/" -UseBasicParsing
     $beaconHtml = Invoke-WebRequest -Uri "$BaseUrl/beacon.html" -UseBasicParsing
     if ($html.StatusCode -ne 200 -or $beaconHtml.StatusCode -ne 200) {
         throw "HTML endpoint check failed"
     }
     Write-Host "[PASS] Dashboard and /beacon.html served 200 OK"
-    Write-Host "ALL PHONE-TRACKING & FALL-SOS REGRESSION TESTS PASSED!"
+    Write-Host "ALL PHONE-TRACKING & EMERGENCY-MSG TESTS PASSED!"
 } finally {
     Stop-Job -Job $job -ErrorAction SilentlyContinue
     Remove-Job -Job $job -Force -ErrorAction SilentlyContinue

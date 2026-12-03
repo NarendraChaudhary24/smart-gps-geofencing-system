@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Vadodara Smart GPS Geofencing &amp; Fall-SOS Tracker</title>
+    <title>Vadodara Live Phone Location &amp; Emergency SOS</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="styles.css" />
 </head>
@@ -12,209 +12,114 @@
         <div class="brand">
             <div class="brand-badge">SOS</div>
             <div>
-                <h1>Vadodara Smart GPS Geofencing &amp; Accident SOS</h1>
-                <p class="subtitle">Phone-Linked GPS Tracking · Perimeter Alerts · Fall/Impact Emergency Broadcast</p>
+                <h1>Live Phone Location &amp; Emergency Alert</h1>
+                <p class="subtitle">1. Track Live Location by Phone Number &nbsp;·&nbsp; 2. Send Message to Emergency Contacts</p>
             </div>
         </div>
-        <div class="topbar-actions">
-            <span id="connectionModeBadge" class="pill pill-neutral">BROWSER VIRTUAL SIM</span>
-            <span id="fenceStatusPill" class="pill pill-safe">INSIDE SAFE ZONE</span>
-            <span id="sosStatusPill" class="pill pill-sos hidden">SOS ACCIDENT SENT</span>
-        </div>
+        <span id="connectionModeBadge" class="pill pill-neutral">BROWSER MODE</span>
     </header>
 
-    <!-- Phone Number Lookup & Live Sensor Bar -->
-    <section class="phone-bar">
-        <form id="phoneTrackForm" class="phone-track-form">
-            <label for="phoneLookupInput">Track Authorized Phone #:</label>
-            <input id="phoneLookupInput" type="text" placeholder="+919825011223 or 10-digit #" value="+919825011223" list="registeredPhonesList" />
-            <datalist id="registeredPhonesList">
-                <option value="+919825011223">Primary Phone (Sayajigunj)</option>
-                <option value="+919879144556">Rider Tracker (Alkapuri)</option>
-                <option value="+919909977889">Family Car (Fatehgunj)</option>
-            </datalist>
-            <button class="btn btn-primary" type="submit">Locate Phone</button>
-            <button id="btnUseMyGps" class="btn btn-ghost" type="button">Live GPS (This Device)</button>
-            <button id="btnCenterFenceHere" class="btn btn-ghost" type="button">Center Fence on Phone</button>
-            <button id="btnEnableMotion" class="btn btn-ghost" type="button">Enable Fall Sensor</button>
-        </form>
-        <div class="registered-chips" id="registeredDevicesChips"></div>
-        <div id="phoneTrackNotice" class="phone-notice">
-            Mode: <strong>SIMULATED</strong> · For real smartphone tracking, click <strong>Live GPS (This Device)</strong> on the phone or open <a id="beaconShareLink" href="/beacon.html?phone=%2B919825011223" target="_blank" rel="noopener">Mobile Beacon Page</a>.
-        </div>
-    </section>
-
     <main class="layout">
-        <!-- LEFT / PRIMARY: Interactive Vadodara Map + Controls -->
-        <section class="panel panel-map active-mobile-tab" data-tab="map">
+        <!-- FEATURE 1: LIVE LOCATION USING PHONE NUMBER -->
+        <section class="panel panel-map active-mobile-tab" data-tab="location">
             <div class="panel-header">
                 <div>
-                    <h2>Vadodara Live Map (<span id="lblActivePhone">+919825011223</span>)</h2>
-                    <span class="hint">Click map or drag marker anywhere in Vadodara to simulate movement</span>
+                    <h2>1. Live Location Using Phone Number</h2>
+                    <span class="hint">Centered on Vadodara · Enter a phone number or use Live GPS</span>
                 </div>
-                <div class="btn-group">
-                    <button id="btnAutoPatrol" class="btn btn-primary" type="button">Patrol Demo</button>
-                    <button id="btnTriggerBreach" class="btn btn-danger" type="button">Test Breach</button>
-                    <button id="btnReset" class="btn btn-ghost" type="button">Reset</button>
-                </div>
+                <span class="pill pill-safe" id="lblActivePhone">+919825011223</span>
             </div>
 
-            <!-- Vadodara Locality Presets -->
-            <div class="vadodara-presets">
-                <span>Jump to Vadodara Area:</span>
-                <button class="chip-btn" data-lat="22.307159" data-lng="73.181219" type="button">Sayajigunj</button>
-                <button class="chip-btn" data-lat="22.309900" data-lng="73.168800" type="button">Alkapuri</button>
-                <button class="chip-btn" data-lat="22.318500" data-lng="73.189200" type="button">Fatehgunj</button>
-                <button class="chip-btn" data-lat="22.323800" data-lng="73.204500" type="button">Karelibaug</button>
-                <button class="chip-btn" data-lat="22.315000" data-lng="73.142500" type="button">Gotri</button>
-                <button class="chip-btn" data-lat="22.285500" data-lng="73.195000" type="button">Manjalpur</button>
-            </div>
+            <form id="phoneTrackForm" class="phone-track-form">
+                <input id="phoneLookupInput" type="text" placeholder="Enter phone number (e.g. +919825011223)" value="+919825011223" list="registeredPhonesList" />
+                <datalist id="registeredPhonesList">
+                    <option value="+919825011223">Vadodara Phone 1 (Sayajigunj)</option>
+                    <option value="+919879144556">Vadodara Phone 2 (Alkapuri)</option>
+                    <option value="+919909977889">Vadodara Phone 3 (Fatehgunj)</option>
+                </datalist>
+                <button class="btn btn-primary" type="submit">Track Phone</button>
+                <button id="btnUseMyGps" class="btn btn-ghost" type="button">Use My Live GPS</button>
+            </form>
+
+            <div class="registered-chips" id="registeredDevicesChips"></div>
+            <div id="phoneTrackNotice" class="phone-notice"></div>
 
             <div class="map-stage">
                 <div id="leafletMap" class="leaflet-host"></div>
-                <canvas id="geofenceMap" class="fallback-canvas hidden" aria-label="Vadodara Offline Fallback Map"></canvas>
-
+                <canvas id="geofenceMap" class="fallback-canvas hidden" aria-label="Vadodara Map"></canvas>
                 <div class="map-overlay-top">
                     <div class="metric-chip">
-                        <span class="label">LAST LOCATION (VADODARA)</span>
+                        <span class="label">LIVE / LAST LOCATION</span>
                         <strong id="valCoords">22.307159, 73.181219</strong>
                     </div>
                     <div class="metric-chip">
-                        <span class="label">DISTANCE FROM FENCE CENTER</span>
-                        <strong id="valDistance">0.0 m</strong>
+                        <span class="label">SOURCE</span>
+                        <strong id="valSource">SIMULATED</strong>
                     </div>
-                    <div class="metric-chip">
-                        <span class="label">SPEED / HEADING</span>
-                        <strong id="valSpeed">22.0 km/h · 45°</strong>
-                    </div>
-                </div>
-
-                <!-- Touch / Keyboard D-Pad -->
-                <div class="dpad" aria-label="Device Movement Controls">
-                    <button class="dpad-btn up" data-dir="N" title="Move North (Up Arrow)">▲</button>
-                    <button class="dpad-btn left" data-dir="W" title="Move West (Left Arrow)">◀</button>
-                    <button class="dpad-btn center" data-dir="CENTER" title="Center in Sayajigunj">●</button>
-                    <button class="dpad-btn right" data-dir="E" title="Move East (Right Arrow)">▶</button>
-                    <button class="dpad-btn down" data-dir="S" title="Move South (Down Arrow)">▼</button>
-                </div>
-            </div>
-
-            <div class="impact-banner">
-                <span class="impact-icon">⚡</span>
-                <div>
-                    <strong>LIVE SAFETY &amp; GEOFENCE STATUS</strong>
-                    <p id="impactSummary">Tracking +919825011223 in Vadodara · <span id="valAlertCount">0</span> SMS alerts dispatched</p>
                 </div>
             </div>
         </section>
 
-        <!-- RIGHT COLUMN: Fall/Accident SOS + Emergency Contacts + SMS Inbox + Hardware -->
+        <!-- FEATURE 2: SEND MESSAGE TO EMERGENCY CONTACTS -->
         <aside class="sidebar">
-            <!-- Accident & Free-Fall Detector -->
-            <section class="panel" data-tab="accident">
+            <section class="panel active-mobile-tab" data-tab="emergency">
                 <div class="panel-header">
                     <div>
-                        <h2>Phone Fall &amp; Accident SOS Detector</h2>
-                        <span class="hint">Shares last Vadodara location to all emergency contacts when fall &ge; threshold</span>
-                    </div>
-                    <span class="sat-badge" id="lblAccelState">1.00 g · NORMAL</span>
-                </div>
-
-                <canvas id="accelSparkline" height="58" class="accel-sparkline"></canvas>
-
-                <div class="form-row two-col">
-                    <div>
-                        <label for="simDropHeight">Simulated Drop Height: <strong id="lblDropHeight">2.4</strong> m</label>
-                        <input id="simDropHeight" type="range" min="0.4" max="10.0" step="0.2" value="2.4" />
-                    </div>
-                    <div>
-                        <label for="simImpactG">Impact Force: <strong id="lblImpactG">4.2</strong> g</label>
-                        <input id="simImpactG" type="range" min="1.5" max="8.0" step="0.1" value="4.2" />
+                        <h2>2. Send Message to Emergency Contacts</h2>
+                        <span class="hint">Shares the tracked phone's last/live location + Google Maps link</span>
                     </div>
                 </div>
-                <button id="btnSimulateAccident" class="btn btn-danger full-width" type="button">
-                    Simulate Phone Fall / Accident &amp; Broadcast Last Location
-                </button>
 
-                <!-- Emergency Contact List -->
+                <!-- Emergency Contacts List -->
                 <div class="sub-block">
-                    <div class="stream-label">EMERGENCY CONTACT LIST (ALL NOTIFIED ON FALL/ACCIDENT)</div>
+                    <div class="stream-label">EMERGENCY CONTACT LIST</div>
                     <div id="emergencyContactsList" class="contacts-list"></div>
                     <form id="addContactForm" class="add-contact-row">
-                        <input id="newContactName" type="text" placeholder="Name (e.g. Brother)" required />
+                        <input id="newContactName" type="text" placeholder="Name (e.g. Mom)" required />
                         <input id="newContactPhone" type="text" placeholder="+9198XXXXXXXX" required />
                         <button class="btn btn-primary" type="submit">Add</button>
                     </form>
                 </div>
-            </section>
 
-            <!-- Mobile SMS Gateway Preview -->
-            <section class="panel" data-tab="alerts">
-                <div class="panel-header">
-                    <div>
-                        <h2>SMS Alert &amp; SOS Dispatch Log</h2>
-                        <span class="hint">Geofence breaches &amp; emergency last-location broadcasts</span>
+                <!-- Message & Send Actions -->
+                <div class="sub-block">
+                    <div class="stream-label">LIVE LOCATION MAP LINK (SHAREABLE)</div>
+                    <div class="share-link-row">
+                        <input id="liveMapShareInput" class="text-input" type="text" readonly />
+                        <button id="btnCopyMapLink" class="btn btn-ghost" type="button">Copy Link</button>
                     </div>
-                    <span class="signal-bars" id="lblSignal">CSQ 25 (-63 dBm)</span>
-                </div>
-                <div id="smsFeed" class="sms-feed">
-                    <div class="empty-state">
-                        No alerts yet. Move outside the Vadodara geofence or click <strong>Simulate Phone Fall / Accident</strong> to broadcast last location to all emergency contacts.
+                    <label for="emergencyNoteInput" class="stream-label">MESSAGE NOTE (OPTIONAL)</label>
+                    <input id="emergencyNoteInput" class="text-input" type="text" value="Need help! Here is my live location." />
+                    <div class="btn-group">
+                        <button id="btnSendEmergencyMsg" class="btn btn-primary full-width" type="button">
+                            Send Live Map Link to All Emergency Contacts
+                        </button>
+                        <button id="btnSimulateFall" class="btn btn-danger full-width" type="button">
+                            Auto-Send on Phone Fall / Accident (2.4m Drop)
+                        </button>
+                        <a id="mobileSmsFallback" class="btn btn-ghost full-width hidden" style="text-align:center;text-decoration:none;">
+                            Open Phone SMS App to Send
+                        </a>
                     </div>
                 </div>
-            </section>
 
-            <!-- Hardware Console & Threshold Config -->
-            <section class="panel" data-tab="config">
-                <div class="panel-header">
-                    <div>
-                        <h2>GPS/GSM Stream &amp; Thresholds</h2>
-                        <span class="hint">NMEA 0183 + SIM800L AT log + boundary &amp; fall thresholds</span>
+                <!-- Sent Messages Log -->
+                <div class="sub-block">
+                    <div class="stream-label">SENT EMERGENCY MESSAGES (<span id="valAlertCount">0</span>)</div>
+                    <div id="smsFeed" class="sms-feed">
+                        <div class="empty-state">
+                            No messages sent yet. Click <strong>Send Location Message to Emergency Contacts</strong> above.
+                        </div>
                     </div>
-                    <span class="sat-badge" id="lblSats">10 SATS · 3D FIX</span>
                 </div>
-                <div class="nmea-box">
-                    <code id="nmeaRmc">$GPRMC,...</code>
-                    <code id="nmeaGga">$GPGGA,...</code>
-                </div>
-                <div id="atConsole" class="at-console"></div>
-
-                <form id="fenceForm" class="config-form">
-                    <div class="form-row two-col">
-                        <div>
-                            <label for="fenceModeSelect">Perimeter Mode</label>
-                            <select id="fenceModeSelect">
-                                <option value="circle">Circular (Haversine)</option>
-                                <option value="polygon">Polygon (Vadodara Zone)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="radiusInput">Radius: <span id="radiusValue">1200</span>m</label>
-                            <input id="radiusInput" type="range" min="200" max="4000" step="100" value="1200" />
-                        </div>
-                    </div>
-                    <div class="form-row two-col">
-                        <div>
-                            <label for="minDropInput">Min Fall Height Trigger: <span id="minDropValue">1.2</span>m</label>
-                            <input id="minDropInput" type="range" min="0.5" max="5.0" step="0.1" value="1.2" />
-                        </div>
-                        <div>
-                            <label for="minImpactInput">Min Impact Trigger: <span id="minImpactValue">2.8</span>g</label>
-                            <input id="minImpactInput" type="range" min="1.8" max="6.0" step="0.1" value="2.8" />
-                        </div>
-                    </div>
-                    <button class="btn btn-primary full-width" type="submit">Apply Thresholds</button>
-                </form>
             </section>
         </aside>
     </main>
 
-    <!-- Mobile Bottom Navigation -->
+    <!-- Mobile Bottom Tabs -->
     <nav class="mobile-nav" aria-label="Mobile View Tabs">
-        <button class="mobile-tab active" data-target="map" type="button">Vadodara Map</button>
-        <button class="mobile-tab" data-target="accident" type="button">Fall / SOS</button>
-        <button class="mobile-tab" data-target="alerts" type="button">SMS Log</button>
-        <button class="mobile-tab" data-target="config" type="button">Hardware</button>
+        <button class="mobile-tab active" data-target="location" type="button">1. Live Location</button>
+        <button class="mobile-tab" data-target="emergency" type="button">2. Emergency Msg</button>
     </nav>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
