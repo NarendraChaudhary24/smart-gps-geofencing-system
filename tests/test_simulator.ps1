@@ -123,8 +123,8 @@ try {
     if ($html.StatusCode -ne 200 -or $simHtml.StatusCode -ne 200 -or $simJs.StatusCode -ne 200 -or $beaconHtml.StatusCode -ne 200 -or $relayJs.StatusCode -ne 200) {
         throw "HTML/JS endpoint check failed"
     }
-    if ($html.Content -notmatch "sim-tracker\.html" -or $simHtml.Content -notmatch "SIM Hardware Tracker Dashboard") {
-        throw "Navigation link or SIM Tracker dashboard title check failed"
+    if ($html.Content -notmatch "sim-tracker\.html" -or $simHtml.Content -notmatch "Track SIM / Phone Live Location" -or $simHtml.Content -notmatch "simPhoneInput") {
+        throw "Navigation link or SIM Tracker phone input check failed"
     }
     Write-Host "[PASS] Dashboard, /sim-tracker.html, /beacon.html, and JS assets served 200 OK"
     Write-Host "ALL PHONE-TRACKING, CLOUD-RELAY & GOOGLE-MAPS TESTS PASSED!"

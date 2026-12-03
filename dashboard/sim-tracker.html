@@ -3,88 +3,30 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>SIM Card Hardware GPS Tracker — Vadodara</title>
+    <title>Track Phone Live Location — Vadodara</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="styles.css" />
     <style>
-        .header-nav {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .nav-link-btn {
-            background: #f6efe2;
-            border: 1px solid #d9c098;
-            color: #7c4a15;
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 0.78rem;
-            font-weight: 700;
-            text-decoration: none;
-        }
-        .nav-link-btn:hover {
-            background: #efe2cb;
-        }
-        .sim-meta-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-        }
-        .sim-stat {
-            background: var(--surface-soft);
-            border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            padding: 7px 9px;
-        }
-        .sim-stat span {
-            display: block;
-            font-size: 0.63rem;
-            color: var(--muted);
-            font-family: var(--mono);
-        }
-        .sim-stat strong {
-            font-size: 0.8rem;
-            color: var(--cyan);
-            font-family: var(--mono);
-        }
-        .terminal-box {
-            background: #f8f2e7;
-            border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            padding: 8px 10px;
-            font-family: var(--mono);
-            font-size: 0.72rem;
-            color: #3f3122;
-            max-height: 120px;
-            overflow-y: auto;
+        .single-layout {
+            max-width: 1120px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px;
+            flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 3px;
         }
-        .at-TX { color: #8c4810; font-weight: 600; }
-        .at-RX { color: #1e6b3a; font-weight: 600; }
-        .at-SYS { color: #6e5f50; }
-        .nmea-strip {
-            background: #f8f2e7;
+        .sim-map-stage {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
             border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            padding: 7px 10px;
-            font-family: var(--mono);
-            font-size: 0.7rem;
-            color: #6b4418;
-            word-break: break-all;
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
+            background: #efe6d6;
+            height: 540px;
         }
-        .btn-row-inline {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        @media (max-width: 640px) {
-            .sim-meta-grid { grid-template-columns: 1fr; }
+        @media (max-width: 768px) {
+            .single-layout { padding: 12px; }
+            .sim-map-stage { height: 420px; }
         }
     </style>
 </head>
@@ -93,121 +35,37 @@
         <div class="brand">
             <div class="brand-badge">SIM</div>
             <div>
-                <h1>SIM Hardware Tracker Dashboard</h1>
-                <p class="subtitle">ESP32 + NEO-6M GPS + SIM800L / 4G LTE · SMS "LOC" Query &amp; Geofencing</p>
+                <h1>Track SIM / Phone Live Location</h1>
+                <p class="subtitle">Enter phone number to view its live location on the map</p>
             </div>
         </div>
         <div class="header-nav">
-            <span id="simFencePill" class="pill pill-safe">INSIDE SAFE ZONE</span>
+            <span class="pill pill-safe" id="simActivePhonePill">+919825011223</span>
             <a href="index.html" class="nav-link-btn">← Main Phone Dashboard</a>
         </div>
     </header>
 
-    <main class="layout">
-        <!-- LEFT: SIM HARDWARE LIVE MAP + NMEA + CONTROLS -->
-        <section class="panel panel-map active-mobile-tab" data-tab="sim-map">
-            <div class="panel-header">
-                <div>
-                    <h2>SIM Tracker Live Position (Vadodara)</h2>
-                    <span class="hint">Click map or drag marker to simulate SIM tracker movement</span>
-                </div>
-                <div class="btn-row-inline">
-                    <button id="btnSimPatrol" class="btn btn-primary" type="button">Patrol Demo</button>
-                    <button id="btnSimBreach" class="btn btn-danger" type="button">Test Breach</button>
-                    <button id="btnSimReset" class="btn btn-ghost" type="button">Reset</button>
-                </div>
-            </div>
+    <main class="single-layout">
+        <section class="panel">
+            <form id="simTrackForm" class="phone-track-form">
+                <input id="simPhoneInput" type="text" placeholder="Enter phone number to track (e.g. +919825011223)" value="+919825011223" />
+                <button class="btn btn-primary" type="submit">Track Live Location</button>
+            </form>
 
-            <div class="sim-meta-grid">
-                <div class="sim-stat">
-                    <span>TRACKER SIM #</span>
-                    <strong id="simPhoneVal">+919825011223</strong>
-                </div>
-                <div class="sim-stat">
-                    <span>CELLULAR SIGNAL</span>
-                    <strong id="simSignalVal">CSQ 25 (-63 dBm)</strong>
-                </div>
-                <div class="sim-stat">
-                    <span>DISTANCE / FENCE</span>
-                    <strong id="simDistVal">0.0 m / 1200 m</strong>
-                </div>
-            </div>
-
-            <div class="map-stage">
+            <div class="sim-map-stage">
                 <div id="simLeafletMap" class="leaflet-host"></div>
-                <canvas id="simFallbackCanvas" class="fallback-canvas hidden"></canvas>
-                <div class="map-overlay-top">
+                <canvas id="simFallbackCanvas" class="fallback-canvas hidden" aria-label="Live Location Map"></canvas>
+                <div class="map-overlay-top" style="left:50px;">
                     <div class="metric-chip">
-                        <span class="label">SIM GPS COORDINATES</span>
+                        <span class="label">LIVE LOCATION</span>
                         <strong id="simCoordsVal">22.307159, 73.181219</strong>
                     </div>
-                    <div class="metric-chip">
-                        <span class="label">GPS FIX / SPEED</span>
-                        <strong id="simFixVal">10 SATS · 22.0 km/h</strong>
-                    </div>
                 </div>
-            </div>
-
-            <div class="nmea-strip">
-                <div class="stream-label">NEO-6M GPS UART STREAM (9600 BAUD)</div>
-                <code id="simNmeaRmc">$GPRMC,...</code>
-                <code id="simNmeaGga">$GPGGA,...</code>
             </div>
         </section>
-
-        <!-- RIGHT: SMS "LOC" COMMAND QUERY + AT CONSOLE + GEOFENCE RADIUS -->
-        <aside class="sidebar">
-            <section class="panel active-mobile-tab" data-tab="sim-sms">
-                <div class="panel-header">
-                    <div>
-                        <h2>Query SIM Location via SMS ("LOC")</h2>
-                        <span class="hint">Simulates texting the SIM card inside the tracker to get its Google Maps reply</span>
-                    </div>
-                </div>
-
-                <form id="smsCommandForm" class="sub-block" style="border-top:none;padding-top:0;">
-                    <label class="stream-label" for="smsSenderInput">SENDER PHONE NUMBER (WHITELISTED CONTACT)</label>
-                    <input id="smsSenderInput" class="text-input" type="text" value="+919876543210" placeholder="+919876543210" />
-                    <label class="stream-label" for="smsCommandInput">SMS TEXT COMMAND (LOC / TRACK / WHERE)</label>
-                    <div class="share-link-row">
-                        <input id="smsCommandInput" class="text-input" type="text" value="LOC" placeholder="LOC" />
-                        <button class="btn btn-primary" type="submit">Send SMS Query</button>
-                    </div>
-                    <div id="smsCmdStatus" class="phone-notice">
-                        Authorized emergency contacts can text <strong>LOC</strong>, <strong>TRACK</strong>, or <strong>WHERE</strong> to receive an instant Google Maps SMS reply.
-                    </div>
-                </form>
-
-                <div class="sub-block">
-                    <div class="stream-label">GEOFENCE PERIMETER RADIUS: <span id="simRadiusLbl">1200</span> m</div>
-                    <div class="share-link-row">
-                        <input id="simRadiusRange" type="range" min="200" max="4000" step="100" value="1200" style="flex:1;" />
-                        <button id="btnApplySimRadius" class="btn btn-ghost" type="button">Set Radius</button>
-                    </div>
-                </div>
-
-                <div class="sub-block">
-                    <div class="stream-label">SIM800L / 4G AT-COMMAND &amp; +CMT LOG</div>
-                    <div id="simAtConsole" class="terminal-box"></div>
-                </div>
-
-                <div class="sub-block">
-                    <div class="stream-label">SIM SMS REPLIES &amp; BREACH ALERTS (<span id="simAlertCount">0</span>)</div>
-                    <div id="simSmsFeed" class="sms-feed">
-                        <div class="empty-state">No SMS replies yet. Click <strong>Send SMS Query</strong> or trigger a perimeter breach.</div>
-                    </div>
-                </div>
-            </section>
-        </aside>
     </main>
 
-    <nav class="mobile-nav" aria-label="SIM Tracker Mobile Tabs">
-        <button class="mobile-tab active" data-target="sim-map" type="button">SIM Map</button>
-        <button class="mobile-tab" data-target="sim-sms" type="button">SMS &amp; AT Log</button>
-    </nav>
-
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-    <script src="geofence.js"></script>
     <script src="relay.js"></script>
     <script src="sim-tracker.js"></script>
 </body>
