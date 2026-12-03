@@ -73,23 +73,43 @@
         let es = null;
         let closed = false;
 
-        computePhoneTopic(phoneRaw).then((topic) => {
+        computePhoneTopic(phoneRaw).then(async (topic) => {
             if (closed) return;
-            const url = `${NTFY_BASE}/${topic}/sse?since=12h`;
             if (onStatus) onStatus("connecting", topic);
 
-            es = new global.EventSource(url);
+            let lastTs = 0;
+            const handleEnvelope = (envelope) => {
+                if (envelope.event !== "message" || !envelope.message) return;
+                try {
+                    const payload = JSON.parse(envelope.message);
+                    if (typeof payload.lat === "number" && typeof payload.lng === "number") {
+                        if (!payload.ts || payload.ts >= lastTs) {
+                            lastTs = payload.ts || Date.now();
+                            onUpdate(payload, topic);
+                        }
+                    }
+                } catch (_) {}
+            };
+
+            // Immediate poll of recent history so latest phone coordinate loads instantly
+            try {
+                const pollRes = await fetch(`${NTFY_BASE}/${topic}/json?poll=1&since=12h`);
+                if (pollRes.ok && !closed) {
+                    const text = await pollRes.text();
+                    text.split("\n").filter(Boolean).forEach((line) => {
+                        try { handleEnvelope(JSON.parse(line)); } catch (_) {}
+                    });
+                }
+            } catch (_) {}
+
+            if (closed) return;
+            es = new global.EventSource(`${NTFY_BASE}/${topic}/sse?since=10m`);
             es.onopen = () => {
                 if (onStatus) onStatus("connected", topic);
             };
             es.onmessage = (evt) => {
                 try {
-                    const envelope = JSON.parse(evt.data);
-                    if (envelope.event !== "message" || !envelope.message) return;
-                    const payload = JSON.parse(envelope.message);
-                    if (typeof payload.lat === "number" && typeof payload.lng === "number") {
-                        onUpdate(payload, topic);
-                    }
+                    handleEnvelope(JSON.parse(evt.data));
                 } catch (_) {}
             };
             es.onerror = () => {

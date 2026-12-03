@@ -22,11 +22,11 @@
             overflow: hidden;
             border: 1px solid var(--panel-border);
             background: #efe6d6;
-            height: 540px;
+            height: 520px;
         }
         @media (max-width: 768px) {
             .single-layout { padding: 12px; }
-            .sim-map-stage { height: 420px; }
+            .sim-map-stage { height: 400px; }
         }
     </style>
 </head>
@@ -36,11 +36,11 @@
             <div class="brand-badge">SIM</div>
             <div>
                 <h1>Track SIM / Phone Live Location</h1>
-                <p class="subtitle">Enter phone number to view its live location on the map</p>
+                <p class="subtitle">Enter phone number to view its real live location on the map</p>
             </div>
         </div>
         <div class="header-nav">
-            <span class="pill pill-safe" id="simActivePhonePill">+919825011223</span>
+            <span class="pill pill-safe" id="simActivePhonePill">NO SIGNAL YET</span>
             <a href="index.html" class="nav-link-btn">← Main Phone Dashboard</a>
         </div>
     </header>
@@ -50,7 +50,13 @@
             <form id="simTrackForm" class="phone-track-form">
                 <input id="simPhoneInput" type="text" placeholder="Enter phone number to track (e.g. +919825011223)" value="+919825011223" />
                 <button class="btn btn-primary" type="submit">Track Live Location</button>
+                <button id="btnSimThisPhoneGps" class="btn btn-ghost" type="button">Share This Phone's GPS</button>
+                <a id="btnSendBeaconToPhone" class="btn btn-ghost" target="_blank" rel="noopener" style="text-decoration:none;">Send Link to Phone</a>
             </form>
+
+            <div id="simStatusNotice" class="phone-notice">
+                Enter your phone number and click <strong>Track Live Location</strong>.
+            </div>
 
             <div class="sim-map-stage">
                 <div id="simLeafletMap" class="leaflet-host"></div>
@@ -58,7 +64,11 @@
                 <div class="map-overlay-top" style="left:50px;">
                     <div class="metric-chip">
                         <span class="label">LIVE LOCATION</span>
-                        <strong id="simCoordsVal">22.307159, 73.181219</strong>
+                        <strong id="simCoordsVal">Waiting for GPS...</strong>
+                    </div>
+                    <div class="metric-chip">
+                        <span class="label">ACCURACY</span>
+                        <strong id="simAccVal">—</strong>
                     </div>
                 </div>
             </div>

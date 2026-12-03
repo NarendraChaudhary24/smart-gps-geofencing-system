@@ -189,7 +189,7 @@
                 statusBox.textContent =
                     `LIVE STREAMING (${cloudOk ? "Cloud Relay + Map Synced" : "Local Only"})\n` +
                     `Phone: ${normPhone}\n` +
-                    `Phone GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m)\n` +
+                    `Phone GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracyMeters)}m${accuracyMeters > 250 ? " - LOW ACCURACY: turn on Phone GPS!" : " - HIGH ACCURACY"})\n` +
                     `Updated: ${new Date().toLocaleTimeString()}` +
                     (fallDetected ? "\n[SOS SENT] Tap 'Open Phone SMS App' above." : "");
             }
@@ -211,7 +211,7 @@
                 if (watchId !== null) {
                     navigator.geolocation.clearWatch(watchId);
                 }
-                statusBox.textContent = "Requesting Phone GPS permission...";
+                statusBox.textContent = "Acquiring fresh satellite GPS fix on your phone...";
                 watchId = navigator.geolocation.watchPosition(
                     (pos) => {
                         const speedKmh = pos.coords.speed ? pos.coords.speed * 3.6 : 0;
@@ -228,7 +228,7 @@
                     (err) => {
                         statusBox.textContent = `Phone GPS Error (${err.code}): ${err.message}`;
                     },
-                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 15000 }
+                    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
                 );
 
                 if (!motionBound) {

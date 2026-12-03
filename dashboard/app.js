@@ -404,11 +404,21 @@
         const shareBody = buildEmergencyShareText(data, noteText);
 
         if (data.trackingSource === "PHONE_GPS_LIVE") {
-            showNotice(`Receiving live <strong>Phone GPS</strong> for <strong>${data.activePhone}</strong> (±${Math.round(data.accuracyMeters || 10)}m).`);
+            const lowAcc = (data.accuracyMeters || 10) > 250;
+            showNotice(
+                `Receiving <strong>Phone GPS</strong> for <strong>${data.activePhone}</strong> (±${Math.round(data.accuracyMeters || 10)}m).` +
+                (lowAcc ? " Low accuracy (Wi-Fi/IP estimate) — turn on Phone GPS outdoors or open Beacon on your smartphone." : ""),
+                lowAcc
+            );
         } else if (data.trackingSource === "GOOGLE_MAPS_LINK") {
             showNotice(`Tracking <strong>${data.activePhone}</strong> from pasted <strong>Google Maps location</strong>.`);
         } else if (data.trackingSource === "LIVE_DEVICE_GPS") {
-            showNotice(`Reading <strong>this device's browser GPS</strong> for <strong>${data.activePhone}</strong>. To track your separate phone, scan the QR or send the Mobile Beacon link to your phone!`);
+            const lowAcc = (data.accuracyMeters || 10) > 250;
+            showNotice(
+                `Reading <strong>this device's browser GPS</strong> (±${Math.round(data.accuracyMeters || 10)}m) for <strong>${data.activePhone}</strong>.` +
+                (lowAcc ? " Laptop Wi-Fi/IP location can be kilometers off — open the Mobile Beacon link on your PHONE for exact GPS!" : " To track a separate phone, open Mobile Beacon on that phone."),
+                lowAcc
+            );
         } else {
             showNotice(`<strong>${data.activePhone}</strong> is in simulated mode. To track your real phone, open the <strong>Mobile Beacon link</strong> above on your phone or paste a <strong>Google Maps link</strong>.`);
         }
@@ -523,7 +533,7 @@
                 stopLiveGps();
                 showNotice(`Could not read device GPS: ${err.message}`, true);
             },
-            { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
         );
     });
 
